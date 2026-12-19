@@ -1,5 +1,5 @@
 name: ServerEvents
-version: 1.4.0
+version: 1.4.1
 main: com.dogfriends.serverevents.ServerEventsPlugin
 api-version: 26.1
 author: Claude

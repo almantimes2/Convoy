@@ -198,6 +198,14 @@ public class ConvoyManager implements Listener {
     private double golemMaxHealth;
     private String displayName;
     private double moveSpeed;
+    // Multiplicador de velocidad que se le pasa al pathfinding de Paper (1.0 = paso normal de golem).
+    private double pathSpeed;
+    // Distancia (bloques) que el pathfinding puede buscar: atributo FOLLOW_RANGE de cada golem.
+    private double pathSearchRange;
+    // Ultimo recurso si un golem lleva rato sin avanzar ni con pathfinding: false = se
+    // reubica junto al golem lider / un poco mas adelante (no rompe nada); true = rompe los
+    // bloques de enfrente como hacia antes (OJO: puede romper construcciones de jugadores).
+    private boolean breakBlocksWhenStuck;
     private double arrivalThreshold;
     private double formationMaxSpread;
     private int waitTicksAtStop;
@@ -364,6 +372,13 @@ public class ConvoyManager implements Listener {
     private final Map<UUID, Location> golemStuckCheckPos = new HashMap<>();
     private final Map<UUID, Integer> golemStuckCycles = new HashMap<>();
     private static final int STUCK_CYCLES_THRESHOLD = 4; // 4 x 0.5s = ~2s sin avance real
+    // Tras este numero de intentos de recalcular ruta sin avanzar, se usa el ultimo recurso.
+    private static final int STUCK_REPATHS_BEFORE_FALLBACK = 3;
+    private final Map<UUID, Integer> golemStuckRepaths = new HashMap<>();
+    // Cada cuantos ticks se recalcula la ruta de cada golem (aunque ya tenga una), para que
+    // siga al waypoint si el terreno cambia o si la ruta anterior era parcial (destino lejano).
+    private static final int REPATH_INTERVAL_TICKS = 40;
+    private final Map<UUID, Integer> golemRepathTicks = new HashMap<>();
 
     private BukkitTask tickTask;
     private BukkitTask timeoutTask;
@@ -399,6 +414,9 @@ public class ConvoyManager implements Listener {
         golemMaxHealth = cfg.getDouble("convoy.golem-max-health", 750.0);
         displayName = color(cfg.getString("convoy.display-name", "&6&lEscolta de Contrabando"));
         moveSpeed = BASE_MOVE_SPEED * cfg.getDouble("convoy.speed", 1.0);
+        pathSpeed = Math.max(0.1, Math.min(3.0, cfg.getDouble("convoy.speed", 1.0)));
+        pathSearchRange = Math.max(16.0, Math.min(128.0, cfg.getDouble("convoy.path-search-range", 64.0)));
+        breakBlocksWhenStuck = cfg.getBoolean("convoy.break-blocks-when-stuck", false);
         arrivalThreshold = cfg.getDouble("convoy.arrival-threshold", 3.0);
         formationMaxSpread = cfg.getDouble("convoy.formation-max-spread", 10.0);
         waitTicksAtStop = (int) (cfg.getDouble("convoy.wait-minutes-at-stops", 0.5) * 60 * 20);
@@ -786,6 +804,8 @@ public class ConvoyManager implements Listener {
         golemLastEventMillis.clear();
         golemStuckCheckPos.clear();
         golemStuckCycles.clear();
+        golemStuckRepaths.clear();
+        golemRepathTicks.clear();
         defenders.clear();
         defenderIds.clear();
         pendingDefenders.clear();
@@ -864,6 +884,8 @@ public class ConvoyManager implements Listener {
         heavyCounter = 0;
         golemStuckCheckPos.clear();
         golemStuckCycles.clear();
+        golemStuckRepaths.clear();
+        golemRepathTicks.clear();
         pendingDefenders.clear();
         lastShownHealth.clear();
         defenderWaveCount = 0;
@@ -936,6 +958,17 @@ public class ConvoyManager implements Listener {
         // manualmente por velocidad hacia el waypoint.
         golem.setAI(true);
         Bukkit.getMobGoals().removeAllGoals((Mob) golem);
+        // Pathfinding de Paper: el golem busca un camino REAL (rodea paredes, sigue tuneles y
+        // escaleras) hasta el waypoint, en vez de caminar en linea recta contra los muros. El
+        // FOLLOW_RANGE define que tan lejos puede buscar la ruta.
+        var followRangeAttr = golem.getAttribute(Attribute.FOLLOW_RANGE);
+        if (followRangeAttr != null) {
+            followRangeAttr.setBaseValue(pathSearchRange);
+        }
+        Mob golemMob = (Mob) golem;
+        golemMob.getPathfinder().setCanFloat(true);
+        golemMob.getPathfinder().setCanOpenDoors(false);
+        golemMob.getPathfinder().setCanPassDoors(true);
         tagEntity(golem);
         golems.add(golem);
         golemIds.add(golem.getUniqueId());
@@ -973,6 +1006,9 @@ public class ConvoyManager implements Listener {
         // Server vacio: el evento se congela (sin movimiento, particulas ni oleadas)
         // hasta que alguien vuelva a conectarse. Costo por tick ~cero.
         if (Bukkit.getOnlinePlayers().isEmpty()) {
+            if (state == State.MOVING) {
+                haltGolems();
+            }
             return;
         }
         updateConvoyPositionFromGolems();
@@ -1037,6 +1073,8 @@ public class ConvoyManager implements Listener {
             golemLastEventMillis.remove(id);
             golemStuckCheckPos.remove(id);
             golemStuckCycles.remove(id);
+            golemStuckRepaths.remove(id);
+            golemRepathTicks.remove(id);
             TextDisplay display = healthDisplays.remove(id);
             if (display != null && display.isValid()) {
                 display.remove();
@@ -1085,31 +1123,54 @@ public class ConvoyManager implements Listener {
         convoyPosition = leader.getLocation();
     }
 
-    // Mueve a los golems (sin IA) por velocidad hacia el waypoint actual y los orienta
-    // hacia donde caminan. Conserva la componente Y de la velocidad para que la gravedad
-    // siga actuando (no vuelan) y el auto-step de la entidad suba escalones de 1 bloque.
+    // Mueve a los golems hacia el waypoint actual con el pathfinding de Paper (la misma
+    // navegacion que usan los mobs vanilla): rodean paredes, siguen tuneles, suben escaleras
+    // y bajan desniveles en vez de ir en linea recta contra los muros. La ruta se recalcula
+    // cada REPATH_INTERVAL_TICKS o cuando el golem se queda sin ruta. Si el pathfinding no
+    // encuentra ningun camino (destino fuera de rango, sin salida), se usa el empuje por
+    // velocidad de antes solo para ese golem.
     private void driveGolems(Location target) {
         for (LivingEntity golem : golems) {
             if (!golem.isValid() || golem.isDead()) continue;
-            Vector dir = target.toVector().subtract(golem.getLocation().toVector());
-            dir.setY(0);
-            if (dir.lengthSquared() < 1.0E-4) {
-                continue;
+            UUID id = golem.getUniqueId();
+            Mob mob = (Mob) golem;
+            var pathfinder = mob.getPathfinder();
+            int ticks = golemRepathTicks.getOrDefault(id, 0) - TICK_INTERVAL;
+            if (ticks <= 0 || !pathfinder.hasPath()) {
+                boolean ok = pathfinder.moveTo(target, pathSpeed);
+                ticks = REPATH_INTERVAL_TICKS;
+                if (!ok) {
+                    pushTowards(golem, target);
+                    ticks = 10; // reintentar pronto
+                }
             }
-            dir.normalize().multiply(moveSpeed);
-            Vector cur = golem.getVelocity();
-            golem.setVelocity(new Vector(dir.getX(), cur.getY(), dir.getZ()));
-            float yaw = (float) Math.toDegrees(Math.atan2(-dir.getX(), dir.getZ()));
-            golem.setRotation(yaw, 0f);
+            golemRepathTicks.put(id, ticks);
         }
+    }
+
+    // Empuje directo por velocidad hacia el objetivo (comportamiento viejo), solo como
+    // respaldo cuando el pathfinding no encuentra camino.
+    private void pushTowards(LivingEntity golem, Location target) {
+        Vector dir = target.toVector().subtract(golem.getLocation().toVector());
+        dir.setY(0);
+        if (dir.lengthSquared() < 1.0E-4) {
+            return;
+        }
+        dir.normalize().multiply(moveSpeed);
+        Vector cur = golem.getVelocity();
+        golem.setVelocity(new Vector(dir.getX(), cur.getY(), dir.getZ()));
+        float yaw = (float) Math.toDegrees(Math.atan2(-dir.getX(), dir.getZ()));
+        golem.setRotation(yaw, 0f);
     }
 
     private void haltGolems() {
         for (LivingEntity golem : golems) {
             if (!golem.isValid()) continue;
+            ((Mob) golem).getPathfinder().stopPathfinding();
             Vector cur = golem.getVelocity();
             golem.setVelocity(new Vector(0, cur.getY(), 0));
         }
+        golemRepathTicks.clear();
     }
 
     // En las paradas del convoy, cada golem que pase GOLEM_REGEN_INTERVAL_MILLIS (10s) sin
@@ -1155,14 +1216,63 @@ public class ConvoyManager implements Listener {
             if (cur.distanceSquared(last) < expectedMinSq) {
                 int cycles = golemStuckCycles.getOrDefault(id, 0) + 1;
                 if (cycles >= STUCK_CYCLES_THRESHOLD) {
-                    breakBlocksAhead(golem, target);
                     cycles = 0;
+                    int repaths = golemStuckRepaths.getOrDefault(id, 0) + 1;
+                    if (repaths < STUCK_REPATHS_BEFORE_FALLBACK) {
+                        // Primero: forzar una ruta nueva (puede que la anterior ya no sirva).
+                        ((Mob) golem).getPathfinder().stopPathfinding();
+                        golemRepathTicks.put(id, 0);
+                    } else {
+                        repaths = 0;
+                        if (breakBlocksWhenStuck) {
+                            breakBlocksAhead(golem, target);
+                        } else {
+                            unstickGolem(golem, target);
+                        }
+                    }
+                    golemStuckRepaths.put(id, repaths);
                 }
                 golemStuckCycles.put(id, cycles);
             } else {
                 golemStuckCycles.put(id, 0);
+                golemStuckRepaths.put(id, 0);
             }
             golemStuckCheckPos.put(id, cur.clone());
+        }
+    }
+
+    // Ultimo recurso sin romper nada: si otro golem del grupo SI esta avanzando, el atascado
+    // se reubica junto a el (el lider ya esta del lado bueno del obstaculo). Si el atascado
+    // es el lider, se busca un hueco firme a pocos bloques en direccion al waypoint, en la
+    // misma capa (sirve en tuneles); si no hay ninguno, se queda y reintenta ruta.
+    private void unstickGolem(LivingEntity golem, Location target) {
+        Location from = golem.getLocation();
+        Location dest = null;
+        if (convoyPosition != null && convoyPosition.getWorld() == from.getWorld()
+                && convoyPosition.distanceSquared(from) > 4.0) {
+            dest = convoyPosition.clone();
+        } else {
+            Vector dir = target.toVector().subtract(from.toVector());
+            dir.setY(0);
+            if (dir.lengthSquared() < 1.0E-4) return;
+            dir.normalize();
+            for (int d = 3; d >= 2 && dest == null; d--) {
+                dest = findStandableNear(from.getWorld(), from.getX() + dir.getX() * d,
+                        from.getZ() + dir.getZ() * d, from.getBlockY());
+            }
+        }
+        if (dest == null) return;
+        dest.setYaw(from.getYaw());
+        ((Mob) golem).getPathfinder().stopPathfinding();
+        golem.teleport(dest);
+        golemRepathTicks.put(golem.getUniqueId(), 0);
+        TextDisplay display = healthDisplays.get(golem.getUniqueId());
+        if (display != null && display.isValid()) {
+            display.teleport(dest.clone().add(0, 2.6, 0));
+            golem.addPassenger(display);
+        }
+        if (particlesEnabled) {
+            from.getWorld().spawnParticle(Particle.CLOUD, dest.clone().add(0, 1, 0), 12, 0.3, 0.6, 0.3, 0.02);
         }
     }
 
@@ -1210,7 +1320,9 @@ public class ConvoyManager implements Listener {
             if (golem.getLocation().distanceSquared(convoyPosition) > maxSpreadSq) {
                 Location corrected = convoyPosition.clone();
                 corrected.setYaw(golem.getLocation().getYaw());
+                ((Mob) golem).getPathfinder().stopPathfinding();
                 golem.teleport(corrected);
+                golemRepathTicks.put(golem.getUniqueId(), 0);
                 // El teleport expulsa a los pasajeros: volver a montar el holograma de vida.
                 TextDisplay display = healthDisplays.get(golem.getUniqueId());
                 if (display != null && display.isValid()) {
@@ -1401,7 +1513,10 @@ public class ConvoyManager implements Listener {
     // convoy) para que no aparezcan enterrados en terreno irregular y se maten solos.
     private Location pickDefenderSpawnLoc() {
         Location center = convoyPosition;
-        if (undergroundMode) {
+        // Bajo techo (tunel, metro, cueva, bajo un puente o edificio) la escolta aparece en la
+        // MISMA capa que los golems aunque convoy.underground este en false: antes solo pasaba
+        // con underground: true y en un metro los mobs salian arriba, en la superficie.
+        if (undergroundMode || isRoofed(center)) {
             return pickLayerSpawnLoc(center, defenderSpawnMinRadius, defenderSpawnMaxRadius);
         }
         double angle = random.nextDouble() * Math.PI * 2;
@@ -1477,7 +1592,7 @@ public class ConvoyManager implements Listener {
         Location loc = pd.loc != null ? pd.loc : pickDefenderSpawnLoc();
         World world = loc.getWorld();
         Location spawnLoc = loc.clone();
-        if (pd.type == EntityType.GHAST && !undergroundMode) {
+        if (pd.type == EntityType.GHAST && !undergroundMode && !isRoofed(loc)) {
             spawnLoc.add(0, 4, 0);
         }
         LivingEntity entity = (LivingEntity) world.spawnEntity(spawnLoc, pd.type);

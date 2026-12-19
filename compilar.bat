@@ -22,11 +22,11 @@ copy /y ..\resources\plugin.yml . >nul
 copy /y ..\resources\config.yml . >nul
 
 echo [3/3] Empaquetando jar...
-jar cf ..\ServerEvents-1.4.0.jar .
+jar cf ..\ServerEvents-1.4.1.jar .
 cd ..
 rmdir /s /q jarstage
 rmdir /s /q out
 
 echo.
-echo LISTO: ServerEvents-1.4.0.jar
+echo LISTO: ServerEvents-1.4.1.jar
 pause

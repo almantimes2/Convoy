@@ -56,7 +56,8 @@ convoy:
   # MODO SUBTERRANEO (metro/tuneles): true = la escolta (y las oleadas del airdrop) aparecen en
   # la MISMA capa que los golems (no en la superficie), los ghasts no se elevan, y al vencer
   # el convoy el airdrop NO cae del cielo: es un cofre normal que aparece donde murio el convoy.
-  # false = convoy de superficie con airdrop que cae del cielo (ver airdrop.ground-if-roofed).
+  # false = igual se detecta solo: si el convoy va bajo techo (tunel, metro, cueva) la escolta
+  # aparece en su capa, y el airdrop aparece ahi si airdrop.ground-if-roofed es true.
   underground: false
   # Cuantos golems de hierro cargan el cargamento (cada uno da recompensa por separado al morir).
   golem-count: 5
@@ -64,9 +65,17 @@ convoy:
   display-name: "&6&lEscolta de Contrabando"
   # Muestra un holograma con la vida actual encima de cada golem.
   health-hologram: true
-  # Los golems NO tienen IA (no atacan, no vagan): el plugin los mueve por velocidad.
-  # Multiplicador de velocidad de marcha (1.0 = ~0.2 bloques/tick, un paso tranquilo).
+  # Los golems NO atacan ni vagan: caminan de waypoint en waypoint con el pathfinding de
+  # Paper (rodean paredes, siguen tuneles y escaleras en vez de ir en linea recta).
+  # Multiplicador de velocidad de marcha (1.0 = paso normal de golem).
   speed: 0.5
+  # Hasta cuantos bloques puede buscar ruta cada golem (16-128). Si los waypoints estan muy
+  # separados, ponlos mas juntos o sube este valor (mas alto = mas CPU al calcular la ruta).
+  path-search-range: 64.0
+  # Ultimo recurso si un golem lleva varios segundos sin avanzar aunque recalcule la ruta:
+  # false = se reubica junto al golem lider o un par de bloques adelante (no rompe nada).
+  # true  = rompe los bloques que tiene enfrente (puede romper construcciones de jugadores).
+  break-blocks-when-stuck: false
   # Cuando el grupo esta a menos de esta distancia (bloques) del punto, se considera "llegado".
   arrival-threshold: 3.0
   # Si un golem se aleja mas de esto (bloques) del centro del grupo mientras camina, se le

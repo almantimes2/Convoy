@@ -1,9 +1,27 @@
 =======================================================================
- SERVEREVENTS 1.4.0 - VERSION MEJORADA (compilada, lista para usar)
+ SERVEREVENTS 1.4.1
 =======================================================================
 Todo esta hecho en esta carpeta, APARTE del servidor. El jar listo es:
 
-    ServerEvents-1.4.0.jar
+    ServerEvents-1.4.1.jar
+
+-----------------------------------------------------------------------
+ NUEVO EN 1.4.1 (19 dic 2026)
+-----------------------------------------------------------------------
+1) GOLEMS CON RUTA REAL
+   Antes caminaban en linea recta hacia el siguiente waypoint, chocaban con las paredes
+   y, si se atoraban, ROMPIAN los bloques de enfrente. Ahora usan el pathfinding de Paper:
+   rodean paredes, siguen tuneles y escaleras. Si aun asi uno se atora varios segundos,
+   se reubica junto al golem lider (o un par de bloques adelante) sin romper nada.
+   Config nueva: convoy.path-search-range (64) y convoy.break-blocks-when-stuck (false).
+   Consejo: pon los waypoints a menos de ~50 bloques uno del otro.
+
+2) ESCOLTA BAJO TIERRA SIN CONFIGURAR NADA
+   Si el convoy va bajo techo (metro, tunel, cueva), la escolta aparece en la misma capa
+   que los golems aunque convoy.underground este en false. Antes solo pasaba con
+   underground: true y los mobs salian en la superficie. Los ghasts tampoco se elevan ahi.
+   (El airdrop bajo techo ya aparecia donde se vencio el convoy desde la 1.4.0, con
+   convoy.airdrop.ground-if-roofed: true.)
 
 -----------------------------------------------------------------------
  NUEVO EN 1.4.0
@@ -147,7 +165,7 @@ Todo esta hecho en esta carpeta, APARTE del servidor. El jar listo es:
 -----------------------------------------------------------------------
 1. Para el servidor.
 2. Borra el ServerEvents-*.jar viejo de plugins/.
-3. Copia aqui  ServerEvents-1.4.0.jar  a plugins/.
+3. Copia aqui  ServerEvents-1.4.1.jar  a plugins/.
 4. Tu config actual sigue sirviendo: las opciones nuevas (tracker,
    scaling, golem-weapon-drops, ammo-drops, retry-if-empty-minutes,
    damage-rewards, track-hint, smart-spawner-drop) toman valores por
