@@ -1,9 +1,15 @@
 =======================================================================
- SERVEREVENTS 1.4.1
+ SERVEREVENTS 1.4.2
 =======================================================================
 Todo esta hecho en esta carpeta, APARTE del servidor. El jar listo es:
 
-    ServerEvents-1.4.1.jar
+    ServerEvents-1.4.2.jar
+
+-----------------------------------------------------------------------
+ NUEVO EN 1.4.2 (24 dic 2026)
+-----------------------------------------------------------------------
+Las armas y la municion que sueltan golems y pillagers salen de DogArmas (0.19.2 o
+superior). Si no esta, siguen saliendo de QualityArmory. La config no cambia.
 
 -----------------------------------------------------------------------
  NUEVO EN 1.4.1 (19 dic 2026)
@@ -165,7 +171,7 @@ Todo esta hecho en esta carpeta, APARTE del servidor. El jar listo es:
 -----------------------------------------------------------------------
 1. Para el servidor.
 2. Borra el ServerEvents-*.jar viejo de plugins/.
-3. Copia aqui  ServerEvents-1.4.1.jar  a plugins/.
+3. Copia aqui  ServerEvents-1.4.2.jar  a plugins/.
 4. Tu config actual sigue sirviendo: las opciones nuevas (tracker,
    scaling, golem-weapon-drops, ammo-drops, retry-if-empty-minutes,
    damage-rewards, track-hint, smart-spawner-drop) toman valores por

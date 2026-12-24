@@ -128,12 +128,12 @@ convoy:
       health-multiplier: 4.0
       money-bonus-min: 300
       money-bonus-max: 800
-  # ARMAS de QualityArmory: SOLO dropean los golems del cargamento al morir (NO la escolta
+  # ARMAS de DogArmas (o de QualityArmory si es el que esta): SOLO dropean los golems del cargamento al morir (NO la escolta
   # armada ni los contrabandistas del airdrop - con hasta 40 escoltas vivos a la vez, dejar
-  # que cualquiera soltara armas inundaba el suelo de items). Se usa la API de QualityArmory
+  # que cualquiera soltara armas inundaba el suelo de items). Se usa la API del plugin
   # directamente (no comandos), y los nombres se validan al arrancar: si pones uno mal, sale
   # un aviso en la consola. IMPORTANTE: "item" es el campo "name:" INTERNO de los yml de
-  # QualityArmory (ej: ak47, glock, mac10...), NO el nombre de archivo (default_ak47) ni el
+  # su plugin, el mismo id de "/armas dar" (ej: ak47, glock, mac10...), NO el nombre de archivo (default_ak47) ni el
   # nombre visible. Pruebalo en el juego con /convoy testdrop (dropea uno de cada uno).
   golem-weapon-drops:
     enabled: true
@@ -178,7 +178,7 @@ convoy:
       chance: 0.05
       min-amount: 1
       max-amount: 1
-  # MUNICION de QualityArmory: SOLO dropea de pillagers (escolta armada del convoy o
+  # MUNICION de DogArmas: SOLO dropea de pillagers (escolta armada del convoy o
   # contrabandistas del airdrop) al morir. Mismo formato y misma API que golem-weapon-drops.
   ammo-drops:
     enabled: true
@@ -202,10 +202,10 @@ convoy:
     max: 1500
   # RECOMPENSAS POR COMANDO: por cada golem que matan, se ejecuta cada comando (como consola)
   # si pasa su "chance" (0.0 a 1.0). Usa %player% para el nombre del que lo mato. Aqui puedes
-  # poner lo que quieras: dar municion de QualityArmory, dinero, cofres/crates, kits, etc.
+  # poner lo que quieras: dar municion, dinero, cofres/crates, kits, etc.
   # Ejemplos (descomenta y ajusta a tus comandos reales):
   # command-rewards:
-  #   - command: "qualityarmory give %player% ak47 1"
+  #   - command: "armas dar ak47 %player% 1"
   #     chance: 1.0
   #   - command: "eco give %player% 500"
   #     chance: 0.5

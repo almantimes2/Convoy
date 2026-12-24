@@ -280,7 +280,7 @@ public class ConvoyManager implements Listener {
     // Municion de QualityArmory: SOLO dropea de pillagers (escolta o de las oleadas del airdrop).
     private boolean ammoDropsEnabled;
     private final List<WeaponDropEntry> ammoDropEntries = new ArrayList<>();
-    private boolean qaAvailable;
+    private boolean hayArmas;
     private boolean smartSpawnerAvailable;
 
     private boolean healthHologramEnabled;
@@ -718,7 +718,7 @@ public class ConvoyManager implements Listener {
     // QualityArmory, para enterarse en consola de inmediato (y no descubrir en juego que
     // no dropea nada).
     private void validateWeaponDrops() {
-        qaAvailable = Bukkit.getPluginManager().getPlugin("QualityArmory") != null;
+        hayArmas = ArmasHook.disponible();
         validateItemDropList("golem-weapon-drops", golemWeaponDropsEnabled, golemWeaponDropEntries);
         validateItemDropList("ammo-drops", ammoDropsEnabled, ammoDropEntries);
     }
@@ -727,18 +727,18 @@ public class ConvoyManager implements Listener {
         if (!enabled || entries.isEmpty()) {
             return;
         }
-        if (!qaAvailable) {
-            plugin.getLogger().warning(configLabel + " esta activado pero QualityArmory no esta instalado: no se soltaran items.");
+        if (!hayArmas) {
+            plugin.getLogger().warning(configLabel + " esta activado pero ni DogArmas ni QualityArmory estan instalados: no se soltaran items.");
             return;
         }
         for (WeaponDropEntry e : entries) {
             try {
-                if (!QualityArmoryHook.itemExists(e.item)) {
+                if (!ArmasHook.itemExists(e.item)) {
                     plugin.getLogger().warning(configLabel + ": el item '" + e.item
-                            + "' NO existe en QualityArmory (usa el campo 'name:' interno del yml, ej: ak47, 9mm, shell). Se ignorara.");
+                            + "' NO existe (usa su id, ej: ak47, 9mm, shell). Se ignorara.");
                 }
             } catch (Throwable t) {
-                plugin.getLogger().warning(configLabel + ": error consultando QualityArmory: " + t.getMessage());
+                plugin.getLogger().warning(configLabel + ": error consultando el plugin de armas: " + t.getMessage());
                 return;
             }
         }
@@ -1925,7 +1925,7 @@ public class ConvoyManager implements Listener {
     // where puede ser un golem (armas) o un pillager (municion) segun quien haya muerto;
     // el llamador ya filtro cual lista corresponde.
     private void rollItemDrops(Location where, boolean enabled, List<WeaponDropEntry> entries) {
-        if (!enabled || !qaAvailable || entries.isEmpty()) {
+        if (!enabled || !hayArmas || entries.isEmpty()) {
             return;
         }
         if (countPlayersNear(where, 24) == 0) {
@@ -1937,9 +1937,9 @@ public class ConvoyManager implements Listener {
             }
             ItemStack stack;
             try {
-                stack = QualityArmoryHook.getItem(entry.item);
+                stack = ArmasHook.getItem(entry.item);
             } catch (Throwable t) {
-                plugin.getLogger().warning("item-drops: error obteniendo '" + entry.item + "' de QualityArmory: " + t.getMessage());
+                plugin.getLogger().warning("item-drops: error obteniendo '" + entry.item + "' del plugin de armas: " + t.getMessage());
                 continue;
             }
             if (stack == null) {
@@ -1955,9 +1955,9 @@ public class ConvoyManager implements Listener {
     // municion de pillager) a los pies del admin, para verificar el sistema sin esperar
     // un evento.
     public void testWeaponDrops(Player p) {
-        qaAvailable = Bukkit.getPluginManager().getPlugin("QualityArmory") != null;
-        if (!qaAvailable) {
-            p.sendMessage(ChatColor.RED + "QualityArmory no esta instalado: no hay drops de items.");
+        hayArmas = ArmasHook.disponible();
+        if (!hayArmas) {
+            p.sendMessage(ChatColor.RED + "Ni DogArmas ni QualityArmory estan instalados: no hay drops de items.");
             return;
         }
         if (golemWeaponDropEntries.isEmpty() && ammoDropEntries.isEmpty()) {
@@ -1974,12 +1974,12 @@ public class ConvoyManager implements Listener {
         for (WeaponDropEntry entry : entries) {
             ItemStack stack = null;
             try {
-                stack = QualityArmoryHook.getItem(entry.item);
+                stack = ArmasHook.getItem(entry.item);
             } catch (Throwable ignored) {
             }
             if (stack == null) {
                 p.sendMessage(ChatColor.RED + " X '" + entry.item
-                        + "' NO existe en QualityArmory (usa el campo name: del yml, ej: ak47, 9mm, shell).");
+                        + "' NO existe (usa su id, ej: ak47, 9mm, shell).");
                 continue;
             }
             stack.setAmount(Math.max(1, entry.minAmount));

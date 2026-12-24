@@ -1,5 +1,5 @@
 name: ServerEvents
-version: 1.4.1
+version: 1.4.2
 main: com.dogfriends.serverevents.ServerEventsPlugin
 api-version: 26.1
 author: Claude
@@ -7,6 +7,7 @@ description: Alertas de raid a Discord (via BaseRaiders) y eventos de convoy rob
 softdepend:
   - Vault
   - BaseRaiders
+  - DogArmas
   - QualityArmory
   - SmartSpawner
 
